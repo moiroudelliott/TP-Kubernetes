@@ -27,7 +27,6 @@ spec:
         app: backend
         part-of: pixelwall
     spec:
-      serviceAccountName: backend
       terminationGracePeriodSeconds: 20
       # on repartit les pods sur les noeuds quand il y en a plusieurs
       topologySpreadConstraints:
@@ -39,7 +38,7 @@ spec:
               app: backend
       containers:
         - name: backend
-          image: pixelwall:2.0
+          image: pixelwall:2.1
           # image construite en local, pas de pull depuis un registry
           imagePullPolicy: IfNotPresent
           ports:
@@ -74,7 +73,7 @@ spec:
             httpGet: { path: /health, port: 3000 }
             periodSeconds: 10
             timeoutSeconds: 5
-            failureThreshold: 5   # tolerant, le stress CPU ralentit les reponses
+            failureThreshold: 3
           resources:
             requests: { cpu: 100m, memory: 96Mi }
             limits: { cpu: 300m, memory: 192Mi }

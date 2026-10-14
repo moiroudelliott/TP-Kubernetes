@@ -1,25 +1,33 @@
-# Service headless : donne une identite reseau stable au pod mongo (mongo-0.mongo)
+# Secret : identifiants de mongo (valeurs de demo, en vrai on ne commit pas ca)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mongo-credentials
+  namespace: pixelwall
+type: Opaque
+stringData:
+  username: pixeluser
+  password: ChangeMe-TP-2026
+---
+# Service headless : identite reseau stable pour le pod (mongo-0.mongo)
 apiVersion: v1
 kind: Service
 metadata:
   name: mongo
-  namespace: todo
-  labels:
-    app: mongo
+  namespace: pixelwall
 spec:
   clusterIP: None
   selector:
     app: mongo
   ports:
     - port: 27017
-      name: mongo
 ---
-# StatefulSet + volumeClaimTemplates : le volume survit a la suppression du pod
+# StatefulSet + volumeClaimTemplates : les pixels survivent a la mort du pod
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: mongo
-  namespace: todo
+  namespace: pixelwall
 spec:
   serviceName: mongo
   replicas: 1
@@ -30,6 +38,7 @@ spec:
     metadata:
       labels:
         app: mongo
+        part-of: pixelwall
     spec:
       containers:
         - name: mongo
@@ -39,14 +48,10 @@ spec:
           env:
             - name: MONGO_INITDB_ROOT_USERNAME
               valueFrom:
-                secretKeyRef:
-                  name: mongo-credentials
-                  key: username
+                secretKeyRef: { name: mongo-credentials, key: username }
             - name: MONGO_INITDB_ROOT_PASSWORD
               valueFrom:
-                secretKeyRef:
-                  name: mongo-credentials
-                  key: password
+                secretKeyRef: { name: mongo-credentials, key: password }
           volumeMounts:
             - name: data
               mountPath: /data/db
@@ -55,7 +60,7 @@ spec:
               command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
             initialDelaySeconds: 15
             periodSeconds: 10
-            timeoutSeconds: 10   # mongosh est lent a se lancer, 1s par defaut ne suffit pas
+            timeoutSeconds: 10   # mongosh est lent, 1s par defaut ne suffit pas
           livenessProbe:
             tcpSocket:
               port: 27017
@@ -63,12 +68,8 @@ spec:
             periodSeconds: 15
             timeoutSeconds: 5
           resources:
-            requests:
-              cpu: 100m
-              memory: 256Mi
-            limits:
-              cpu: 500m
-              memory: 512Mi
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 512Mi }
   volumeClaimTemplates:
     - metadata:
         name: data

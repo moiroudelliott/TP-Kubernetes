@@ -1,11 +1,13 @@
 {
-  "name": "todo-backend",
-  "version": "1.0.0",
-  "description": "Petite API de todo list pour le TP Kubernetes",
+  "name": "pixelwall",
+  "version": "2.0.0",
+  "description": "Mur de pixels collaboratif distribue sur Kubernetes",
   "main": "server.js",
   "scripts": { "start": "node server.js" },
   "dependencies": {
     "express": "^4.19.2",
-    "mongodb": "^6.8.0"
+    "mongodb": "^6.8.0",
+    "redis": "^4.7.0",
+    "ws": "^8.18.0"
   }
 }

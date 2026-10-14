@@ -1,8 +1,0 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: backend-config
-  namespace: todo
-data:
-  DB_NAME: todos
-  PORT: "3000"

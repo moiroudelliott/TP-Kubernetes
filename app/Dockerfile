@@ -1,5 +1,6 @@
 FROM node:22-alpine
 WORKDIR /app
+ENV NODE_ENV=production
 
 # on copie package.json d'abord pour profiter du cache des layers
 COPY package*.json ./

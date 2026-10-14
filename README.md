@@ -1,4 +1,4 @@
-# TP DevOps : Todo list sur Kubernetes
+# Pixelwall : un mur de pixels collaboratif sur Kubernetes
 
 ## Binôme
 
@@ -7,36 +7,44 @@
 
 ## L'application
 
-Une todo list web. On peut ajouter une tâche, la cocher, la supprimer. Le nom du pod qui a servi la page s'affiche en bas, ce qui permet de voir le load balancing entre les réplicas.
+Pixelwall est un mur de 80 x 80 pixels, façon r/place : tous les visiteurs dessinent sur la même grille et voient les modifications des autres en direct. À côté du mur, un dashboard montre le cluster Kubernetes en temps réel (pods, CPU, autoscaler) avec deux boutons de démo :
 
-Deux conteneurs :
+- **Tuer un pod au hasard** (chaos monkey) : le backend supprime un de ses propres pods via l'API Kubernetes. On voit le pod disparaître, un nouveau naître, et les clients WebSocket se reconnecter sans perdre le dessin.
+- **Stresser le cluster** : génère de la charge CPU, le HPA ajoute des pods (jusqu'à 8) puis les retire une fois le calme revenu.
 
-| Conteneur | Rôle |
+Un pod du dashboard clignote à chaque pixel qu'il traite, et le pod qui te sert est marqué "TOI".
+
+### Architecture
+
+```
+navigateur --WebSocket/HTTP--> Ingress nginx --> Service backend --> pods backend (2 à 8, HPA)
+                                                                        |        |
+                                                                  pub/sub+cooldown  persistance
+                                                                        v        v
+                                                                     Redis     MongoDB (StatefulSet + PVC)
+```
+
+| Composant | Rôle |
 |-----------|------|
-| `backend` (Node.js + Express) | API REST `/api/tasks`, sert la page HTML, endpoints `/health` et `/ready` |
-| `mongo` (MongoDB 7) | Stockage persistant des tâches |
+| `backend` (Node.js, Express, ws) | sert la page, gère les WebSocket, lit l'API Kubernetes |
+| `redis` | pub/sub pour répercuter un pixel sur tous les pods, cooldown partagé par utilisateur |
+| `mongo` | persistance des pixels, un nouveau pod recharge le mur depuis mongo au démarrage |
 
-Structure du dépôt :
+Un pixel suit toujours le même chemin : WebSocket vers un pod, écriture dans mongo, publication sur Redis, puis chaque pod (y compris celui d'origine) met à jour sa grille et prévient ses propres clients.
+
+### Structure du dépôt
 
 ```
-app/                  sources du backend + Dockerfile
+app/                  sources du backend, page web, Dockerfile
 k8s/                  manifestes Kubernetes (kustomize)
-docker-compose.yml    test local sans Kubernetes
+docker-compose.yml    test local sans Kubernetes (le panneau cluster est vide)
 ```
-
-### Test local rapide (sans Kubernetes)
-
-```bash
-docker compose up --build
-```
-
-Puis ouvrir http://localhost:3000.
 
 ## Déploiement sur Kubernetes
 
 Testé avec minikube (driver docker). Prérequis : docker, kubectl, minikube.
 
-### 1. Démarrer le cluster et activer l'ingress
+### 1. Démarrer le cluster
 
 ```bash
 minikube start --driver=docker
@@ -44,34 +52,35 @@ minikube addons enable ingress
 minikube addons enable metrics-server
 ```
 
-### 2. Construire l'image dans le cluster
+`metrics-server` est nécessaire pour que le HPA et les barres de CPU fonctionnent.
 
-L'image n'est pas poussée sur un registry, on la construit directement dans le Docker de minikube :
+### 2. Construire l'image et la charger dans le cluster
 
 ```bash
-minikube image build -t tp-todo-backend:1.0 app
+docker build -t pixelwall:2.0 app
+minikube image load pixelwall:2.0
 ```
+
+L'image n'est pas poussée sur un registry, le Deployment utilise `imagePullPolicy: IfNotPresent`.
 
 ### 3. Déployer
 
 ```bash
 kubectl apply -k k8s/
-kubectl -n todo get pods -w
+kubectl -n pixelwall get pods -w
 ```
 
-Attendre que `mongo-0` et les 3 pods `backend` soient `Running` et `READY`.
+Attendre que `mongo-0`, `redis` et les pods `backend` soient `Running` et `READY` (le premier démarrage télécharge les images mongo et redis).
 
-### 4. Accéder à l'application
-
-Option simple (port-forward) :
+### 4. Ouvrir l'application
 
 ```bash
-kubectl -n todo port-forward svc/backend 8080:80
+kubectl -n pixelwall port-forward svc/backend 8080:80
 ```
 
-Puis http://localhost:8080.
+Puis http://localhost:8080. Attention : un port-forward reste collé à un seul pod, donc si le chaos monkey tue ce pod la connexion tombe, il suffit de relancer la commande.
 
-Option ingress : ajouter `127.0.0.1 todo.local` au fichier hosts, lancer `minikube tunnel`, puis ouvrir http://todo.local.
+Avec l'Ingress (répartit réellement sur tous les pods) : ajouter `127.0.0.1 pixelwall.local` au fichier hosts, lancer `minikube tunnel`, puis ouvrir http://pixelwall.local.
 
 ### 5. Nettoyer
 
@@ -79,27 +88,23 @@ Option ingress : ajouter `127.0.0.1 todo.local` au fichier hosts, lancer `miniku
 kubectl delete -k k8s/
 ```
 
-Le PVC de mongo n'est pas supprimé automatiquement avec le StatefulSet : `kubectl -n todo delete pvc --all`.
-
 ## Ce que contiennent les manifestes
 
 | Fichier | Contenu |
 |---------|---------|
-| `00-namespace.yaml` | namespace `todo` |
-| `10-mongo-secret.yaml` | identifiants mongo (valeurs de démo) |
-| `11-mongo-statefulset.yaml` | Mongo en StatefulSet avec volume persistant (PVC 1Gi) et service headless |
-| `20-backend-configmap.yaml` | config non sensible du backend |
-| `21-backend-deployment.yaml` | backend en 3 réplicas, rolling update sans coupure, probes, requests/limits |
-| `22-backend-service.yaml` | Service ClusterIP du backend |
-| `23-ingress.yaml` | exposition via `todo.local` |
-| `30-hpa.yaml` | autoscaling du backend de 3 à 6 pods selon le CPU |
-| `31-networkpolicy.yaml` | seul le backend peut joindre mongo |
+| `00-namespace.yaml` | namespace `pixelwall` |
+| `10-mongo.yaml` | Secret, service headless, StatefulSet avec PVC 1Gi, probes adaptées à mongosh |
+| `11-redis.yaml` | Deployment + Service redis sans persistance |
+| `20-rbac.yaml` | ServiceAccount, Role et RoleBinding : le backend peut lister/supprimer les pods de son namespace, lire les métriques et le HPA, rien d'autre |
+| `21-backend.yaml` | ConfigMap, Deployment (rolling update sans coupure, startup/readiness/liveness probes, preStop, topologySpread, requests/limits) et Service |
+| `22-ingress.yaml` | Ingress nginx avec timeouts longs pour les WebSocket |
+| `30-scaling.yaml` | HPA v2 (2 à 8 pods, cible 50% CPU, comportement de scale up/down réglé pour la démo) et PodDisruptionBudget |
+| `31-networkpolicy.yaml` | mongo et redis ne sont joignables que depuis le backend |
 
-## Vérifier la persistance
+## Scénarios de démo
 
-```bash
-kubectl -n todo delete pod mongo-0
-kubectl -n todo get pods -w
-```
-
-Une fois `mongo-0` recréé, les tâches sont toujours là grâce au PVC.
+1. **Temps réel multi-pods** : ouvrir la page dans deux onglets, dessiner dans l'un, le pixel apparaît dans l'autre même si les pods sont différents.
+2. **Auto-réparation** : cliquer sur "Tuer un pod", observer le nouveau pod passer d'orange (démarrage) à vert (prêt). Le dessin reste intact.
+3. **Autoscaling** : cliquer sur "Stresser le cluster", le CPU dépasse la cible et le HPA passe de 2 à 6 pods en une minute. Il redescend après l'arrêt de la charge.
+4. **Persistance** : `kubectl -n pixelwall delete pod mongo-0`, le mur est toujours là une fois le pod recréé.
+5. **Mise à jour sans coupure** : modifier l'image puis `kubectl -n pixelwall rollout restart deploy/backend`, les clients se reconnectent automatiquement.

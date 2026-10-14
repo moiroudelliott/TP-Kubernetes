@@ -1,4 +1,5 @@
-# Pour tester en local sans Kubernetes : docker compose up --build
+# Test local sans Kubernetes : docker compose up --build  (puis http://localhost:3000)
+# Le panneau cluster sera vide (pas d'API Kubernetes), le mur fonctionne.
 services:
   backend:
     build: ./app
@@ -6,11 +7,15 @@ services:
       - "3000:3000"
     environment:
       MONGO_URL: mongodb://mongo:27017
+      REDIS_URL: redis://redis:6379
     depends_on:
       - mongo
+      - redis
   mongo:
     image: mongo:7
     volumes:
       - mongo-data:/data/db
+  redis:
+    image: redis:7-alpine
 volumes:
   mongo-data:

@@ -1,0 +1,92 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+  namespace: pixelwall
+data:
+  DB_NAME: pixelwall
+  REDIS_URL: redis://redis:6379
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: pixelwall
+spec:
+  # pas de "replicas" ici : c'est le HPA qui decide, sinon chaque apply l'ecraserait
+  selector:
+    matchLabels:
+      app: backend
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0   # pas de coupure pendant une mise a jour
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: backend
+        part-of: pixelwall
+    spec:
+      serviceAccountName: backend
+      terminationGracePeriodSeconds: 20
+      # on repartit les pods sur les noeuds quand il y en a plusieurs
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: backend
+      containers:
+        - name: backend
+          image: pixelwall:2.0
+          # image construite en local, pas de pull depuis un registry
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: backend-config
+          env:
+            # declarees avant MONGO_URL pour que le $(...) fonctionne
+            - name: MONGO_USER
+              valueFrom:
+                secretKeyRef: { name: mongo-credentials, key: username }
+            - name: MONGO_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: mongo-credentials, key: password }
+            - name: MONGO_URL
+              value: mongodb://$(MONGO_USER):$(MONGO_PASSWORD)@mongo-0.mongo:27017/?authSource=admin
+          lifecycle:
+            preStop:
+              # laisse le temps au Service de retirer le pod avant l'arret
+              exec:
+                command: ["sleep", "5"]
+          startupProbe:
+            httpGet: { path: /health, port: 3000 }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /ready, port: 3000 }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: 3000 }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5   # tolerant, le stress CPU ralentit les reponses
+          resources:
+            requests: { cpu: 100m, memory: 96Mi }
+            limits: { cpu: 300m, memory: 192Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: pixelwall
+spec:
+  selector:
+    app: backend
+  ports:
+    - port: 80
+      targetPort: 3000

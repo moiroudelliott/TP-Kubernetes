@@ -1,0 +1,37 @@
+# Le backend interroge l'API Kubernetes pour afficher le cluster et pour le
+# chaos monkey. On lui donne le strict minimum, uniquement dans son namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backend
+  namespace: pixelwall
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: backend
+  namespace: pixelwall
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "delete"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: backend
+  namespace: pixelwall
+subjects:
+  - kind: ServiceAccount
+    name: backend
+    namespace: pixelwall
+roleRef:
+  kind: Role
+  name: backend
+  apiGroup: rbac.authorization.k8s.io

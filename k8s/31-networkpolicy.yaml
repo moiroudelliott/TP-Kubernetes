@@ -1,18 +1,19 @@
-# Seul le backend a le droit de parler a mongo (effectif si le CNI gere les NetworkPolicy)
+# Mongo et redis ne sont joignables que depuis le backend
+# (effectif si le CNI gere les NetworkPolicy)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: mongo-only-from-backend
-  namespace: todo
+  name: data-only-from-backend
+  namespace: pixelwall
 spec:
   podSelector:
-    matchLabels:
-      app: mongo
+    matchExpressions:
+      - key: app
+        operator: In
+        values: ["mongo", "redis"]
   policyTypes: ["Ingress"]
   ingress:
     - from:
         - podSelector:
             matchLabels:
               app: backend
-      ports:
-        - port: 27017

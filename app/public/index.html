@@ -1,63 +1,342 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Todo Kubernetes</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 520px; margin: 40px auto; padding: 0 16px; }
-    form { display: flex; gap: 8px; }
-    input[type=text] { flex: 1; padding: 8px; }
-    li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
-    li.done span { text-decoration: line-through; color: #888; }
-    li span { flex: 1; }
-    small { color: #666; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixelwall</title>
+<style>
+  :root {
+    --bg: #07080d; --panel: #0d0f18; --line: #1b1f33; --txt: #d9deff; --dim: #6b7399;
+    --cyan: #4de1ff; --pink: #ff4d9d; --green: #4dffa6; --amber: #ffc24d; --red: #ff4d5e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--txt); min-height: 100vh;
+    font: 14px/1.4 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    background:
+      radial-gradient(900px 500px at 10% -10%, #1a1040 0%, transparent 60%),
+      radial-gradient(800px 500px at 100% 0%, #06283a 0%, transparent 55%), var(--bg);
+  }
+  .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  header { display: flex; align-items: center; gap: 24px; padding: 18px 28px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: 6px; font-weight: 800;
+       background: linear-gradient(90deg, var(--cyan), var(--pink)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: var(--dim); font-size: 12px; letter-spacing: 1px; }
+  .stats { display: flex; gap: 22px; margin-left: auto; flex-wrap: wrap; }
+  .stat b { display: block; font-size: 20px; color: #fff; }
+  .stat span { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 1px; }
+  .chip { padding: 4px 10px; border: 1px solid var(--line); border-radius: 99px; font-size: 12px; color: var(--dim); }
+  .chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--red); margin-right: 6px; }
+  .chip.on i { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  main { display: grid; grid-template-columns: minmax(0, 680px) minmax(0, 1fr); gap: 24px; padding: 24px 28px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 11px; letter-spacing: 2px; color: var(--dim); text-transform: uppercase; font-weight: 600; }
+
+  #wall { position: relative; width: 100%; max-width: 648px; aspect-ratio: 1; border-radius: 6px; overflow: hidden;
+          box-shadow: 0 0 40px #4de1ff22, 0 0 0 1px var(--line); }
+  canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; cursor: crosshair; background: #0b0d16; }
+  #hover { position: absolute; pointer-events: none; border: 1px solid #fff; box-shadow: 0 0 6px #fff; display: none; }
+  .palette { display: grid; grid-template-columns: repeat(16, 1fr); gap: 5px; margin-top: 14px; max-width: 648px; }
+  .sw { aspect-ratio: 1; border-radius: 5px; cursor: pointer; border: 2px solid transparent; transition: transform .1s; }
+  .sw:hover { transform: scale(1.15); }
+  .sw.sel { border-color: #fff; box-shadow: 0 0 10px #fff8; }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 10px; }
+
+  .buttons { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 600; color: #fff; cursor: pointer; border-radius: 10px; padding: 10px 16px;
+           border: 1px solid var(--line); background: #141830; transition: all .15s; }
+  button:hover { transform: translateY(-1px); }
+  .danger { border-color: #ff4d5e66; background: linear-gradient(#2a1018, #1a0c12); }
+  .danger:hover { box-shadow: 0 0 18px #ff4d5e55; }
+  .stress { border-color: #ffc24d66; background: linear-gradient(#2a2010, #1a150c); }
+  .stress:hover { box-shadow: 0 0 18px #ffc24d55; }
+  .stress.run { animation: pulse 1s infinite; }
+
+  .hpa { margin-bottom: 14px; }
+  .hpa .row { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); margin-bottom: 6px; }
+  .pips { display: flex; gap: 4px; }
+  .pip { flex: 1; height: 10px; border-radius: 3px; background: #151933; transition: background .3s, box-shadow .3s; }
+  .pip.on { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .pip.want { background: #4de1ff44; }
+
+  .tier { margin: 6px 0 16px; }
+  .tier-title { font-size: 11px; color: var(--dim); letter-spacing: 1.5px; margin-bottom: 8px; text-transform: uppercase; }
+  .flow { text-align: center; color: var(--dim); font-size: 11px; margin: -6px 0 8px; letter-spacing: 2px; }
+  .pods { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .pod { position: relative; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: #0a0c15;
+         animation: born .5s ease-out; transition: border-color .2s, box-shadow .2s; }
+  .pod.backend { border-left: 3px solid var(--cyan); }
+  .pod.redis { border-left: 3px solid var(--red); }
+  .pod.mongo { border-left: 3px solid var(--green); }
+  .pod .name { font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); flex: none; }
+  .pod.Starting .dot, .pod.NotReady .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: pulse .8s infinite; }
+  .pod.Terminating { border-color: var(--red); box-shadow: 0 0 22px #ff4d5e55; animation: shake .3s 2; }
+  .pod.Terminating .dot { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .pod.Terminating .name { text-decoration: line-through; color: var(--red); }
+  .pod.me { box-shadow: 0 0 0 1px var(--pink), 0 0 16px #ff4d9d44; }
+  .pod.flash { border-color: #fff; box-shadow: 0 0 14px #fff6; }
+  .tag { font-size: 9px; background: var(--pink); color: #000; padding: 1px 5px; border-radius: 4px; font-weight: 800; margin-left: auto; }
+  .bar { height: 5px; background: #151933; border-radius: 3px; margin: 8px 0 4px; overflow: hidden; }
+  .bar div { height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--pink)); transition: width .8s; }
+  .meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); }
+
+  #log { height: 150px; overflow: auto; font-size: 12px; color: var(--dim); }
+  #log div { padding: 2px 0; border-bottom: 1px solid #12152410; }
+  #log .bad { color: var(--red); } #log .good { color: var(--green); } #log .warn { color: var(--amber); }
+
+  @keyframes pulse { 50% { opacity: .45; } }
+  @keyframes born { from { transform: scale(.6); opacity: 0; } }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
 </head>
 <body>
-  <h1>Todo list</h1>
-  <form id="f">
-    <input type="text" id="title" placeholder="Nouvelle tache" required>
-    <button>Ajouter</button>
-  </form>
-  <ul id="list" style="list-style:none;padding:0"></ul>
-  <small>Servi par le pod : <b id="pod">?</b></small>
-  <script>
-    const list = document.getElementById('list');
+<header>
+  <div><h1>PIXELWALL</h1><div class="sub">mur collaboratif distribue sur Kubernetes</div></div>
+  <span class="chip" id="conn"><i></i><span id="connTxt">connexion...</span></span>
+  <div class="stats mono">
+    <div class="stat"><b id="sEdits">0</b><span>pixels poses</span></div>
+    <div class="stat"><b id="sClients">0</b><span>connectes</span></div>
+    <div class="stat"><b id="sReplicas">0</b><span>pods backend</span></div>
+  </div>
+</header>
 
-    async function load() {
-      const tasks = await (await fetch('/api/tasks')).json();
-      list.innerHTML = '';
-      for (const t of tasks) {
-        const li = document.createElement('li');
-        if (t.done) li.className = 'done';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = t.done;
-        cb.onchange = async () => {
-          await fetch('/api/tasks/' + t._id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ done: cb.checked }) });
-          load();
-        };
-        const sp = document.createElement('span');
-        sp.textContent = t.title; // textContent pour eviter le XSS
-        const del = document.createElement('button');
-        del.textContent = 'x';
-        del.onclick = async () => { await fetch('/api/tasks/' + t._id, { method: 'DELETE' }); load(); };
-        li.append(cb, sp, del);
-        list.append(li);
-      }
-      const info = await (await fetch('/api/info')).json();
-      document.getElementById('pod').textContent = info.pod;
+<main>
+  <section class="card">
+    <h2>Le mur (80 x 80)</h2>
+    <div id="wall"><canvas id="cv" width="80" height="80"></canvas><div id="hover"></div></div>
+    <div class="palette" id="palette"></div>
+    <div class="hint">Clique ou maintiens pour dessiner. Ton dessin est visible en direct par tous les autres visiteurs, quel que soit le pod qui les sert.</div>
+  </section>
+
+  <section class="card">
+    <h2>Cluster en direct</h2>
+    <div class="buttons">
+      <button class="danger" id="btnChaos">Tuer un pod au hasard</button>
+      <button class="stress" id="btnStress">Stresser le cluster</button>
+    </div>
+
+    <div class="hpa">
+      <div class="row mono"><span>Autoscaler (HPA)</span><span id="hpaTxt">...</span></div>
+      <div class="pips" id="pips"></div>
+    </div>
+
+    <div class="tier"><div class="tier-title">Backend Node.js (Deployment + HPA)</div><div class="pods" id="podsBackend"></div></div>
+    <div class="flow">pub/sub &amp; cooldown &#8595; &nbsp;&nbsp; persistance &#8595;</div>
+    <div class="tier"><div class="tier-title">Donnees</div><div class="pods" id="podsData"></div></div>
+
+    <div class="tier-title">Evenements</div>
+    <div id="log" class="mono"></div>
+  </section>
+</main>
+
+<script>
+const COLORS = ['#ffffff','#c4c4c4','#555555','#000000','#ff4d5e','#ff8a3d','#ffc24d','#f4ff4d',
+                '#4dffa6','#1fa35c','#4de1ff','#2d6bff','#7a4dff','#ff4d9d','#a0522d','#ffd1b3'];
+let W = 80, H = 80, me = null, uid = Math.random().toString(36).slice(2), color = 10;
+let grid = new Int8Array(W * H).fill(-1);
+let ws, retry = 0;
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const rgb = COLORS.map(h => [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]);
+const img = ctx.createImageData(W, H);
+
+function paintAll() {
+  for (let i = 0; i < grid.length; i++) {
+    const c = grid[i] < 0 ? [11, 13, 22] : rgb[grid[i]];
+    img.data[i*4] = c[0]; img.data[i*4+1] = c[1]; img.data[i*4+2] = c[2]; img.data[i*4+3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+function paintOne(x, y, c) {
+  grid[y*W+x] = c;
+  ctx.fillStyle = c < 0 ? '#0b0d16' : COLORS[c];
+  ctx.fillRect(x, y, 1, 1);
+}
+
+// palette
+const pal = document.getElementById('palette');
+COLORS.forEach((c, i) => {
+  const d = document.createElement('div');
+  d.className = 'sw' + (i === color ? ' sel' : '');
+  d.style.background = c;
+  d.onclick = () => { color = i; [...pal.children].forEach((e, j) => e.classList.toggle('sel', j === i)); };
+  pal.append(d);
+});
+
+// dessin
+const hover = document.getElementById('hover');
+let down = false, last = 0;
+function cell(e) {
+  const r = cv.getBoundingClientRect();
+  return [Math.floor((e.clientX - r.left) / r.width * W), Math.floor((e.clientY - r.top) / r.height * H)];
+}
+function draw(e) {
+  const [x, y] = cell(e);
+  if (x < 0 || y < 0 || x >= W || y >= H) return;
+  const now = performance.now();
+  if (now - last < 120 || !ws || ws.readyState !== 1) return;
+  last = now;
+  paintOne(x, y, color); // on affiche tout de suite, le serveur corrigera si refus
+  ws.send(JSON.stringify({ t: 'px', x, y, c: color, id: uid }));
+}
+cv.addEventListener('mousedown', e => { down = true; draw(e); });
+window.addEventListener('mouseup', () => down = false);
+cv.addEventListener('mousemove', e => {
+  const [x, y] = cell(e), r = cv.getBoundingClientRect();
+  hover.style.display = 'block';
+  hover.style.width = r.width / W + 'px'; hover.style.height = r.height / H + 'px';
+  hover.style.left = x * r.width / W + 'px'; hover.style.top = y * r.height / H + 'px';
+  if (down) draw(e);
+});
+cv.addEventListener('mouseleave', () => hover.style.display = 'none');
+
+// websocket avec reconnexion automatique (utile quand un pod meurt)
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onopen = () => { retry = 0; setConn(true); };
+  ws.onclose = () => {
+    setConn(false);
+    log('connexion perdue, nouvelle tentative...', 'warn');
+    setTimeout(connect, Math.min(500 * ++retry, 3000));
+  };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'init') {
+      me = m.me;
+      for (let i = 0; i < m.grid.length; i++) grid[i] = m.grid[i] === '.' ? -1 : parseInt(m.grid[i], 16);
+      paintAll();
+      log('connecte au pod ' + short(me), 'good');
+      document.getElementById('connTxt').textContent = 'pod ' + short(me);
+    } else if (m.t === 'px') {
+      paintOne(m.x, m.y, m.c);
+      if (m.pod) flash(m.pod);
+    } else if (m.t === 'cluster') {
+      renderCluster(m);
+    } else if (m.t === 'ev') {
+      log(m.msg, m.kind);
     }
+  };
+}
+function setConn(on) {
+  const c = document.getElementById('conn');
+  c.classList.toggle('on', on);
+  if (!on) document.getElementById('connTxt').textContent = 'reconnexion...';
+}
 
-    document.getElementById('f').onsubmit = async (e) => {
-      e.preventDefault();
-      const input = document.getElementById('title');
-      await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: input.value }) });
-      input.value = '';
-      load();
-    };
-    load();
-  </script>
+// dashboard
+const short = n => n.replace(/^backend-/, '').replace(/^pixelwall-/, '');
+const cards = new Map();
+function flash(pod) {
+  const c = cards.get(pod);
+  if (!c) return;
+  c.classList.add('flash');
+  setTimeout(() => c.classList.remove('flash'), 150);
+}
+function fmtAge(s) { return s < 90 ? s + 's' : s < 5400 ? Math.round(s/60) + 'min' : Math.round(s/3600) + 'h'; }
+
+function renderCluster(m) {
+  document.getElementById('sEdits').textContent = m.edits.toLocaleString('fr-FR');
+  const backs = m.pods.filter(p => p.tier === 'backend');
+  document.getElementById('sReplicas').textContent = backs.filter(p => p.phase === 'Running').length;
+  document.getElementById('sClients').textContent = backs.reduce((s, p) => s + p.clients, 0);
+
+  const seen = new Set();
+  const order = { backend: 0, redis: 1, mongo: 2 };
+  m.pods.sort((a, b) => order[a.tier] - order[b.tier] || a.name.localeCompare(b.name)).forEach(p => {
+    seen.add(p.name);
+    let el = cards.get(p.name);
+    if (!el) {
+      el = document.createElement('div');
+      el.innerHTML = '<div class="name mono"><span class="dot"></span><span class="n"></span><span class="tag" hidden>TOI</span></div>' +
+        '<div class="bar"><div></div></div><div class="meta mono"><span class="a"></span><span class="c"></span></div>';
+      cards.set(p.name, el);
+      if (p.tier !== 'backend') log('pod ' + p.name + ' detecte', 'good');
+      else if (m.pods.length > 0 && cards.size > 1) log('nouveau pod ' + short(p.name), 'good');
+      document.getElementById(p.tier === 'backend' ? 'podsBackend' : 'podsData').append(el);
+    }
+    el.className = 'pod ' + p.tier + ' ' + p.phase + (p.name === m.me || p.name === me ? ' me' : '');
+    el.querySelector('.n').textContent = p.tier === 'backend' ? short(p.name) : p.name;
+    el.querySelector('.tag').hidden = p.name !== me;
+    el.querySelector('.bar div').style.width = Math.min(100, p.cpu / 3) + '%'; // limite CPU = 300m
+    el.querySelector('.a').textContent = p.cpu + 'm cpu';
+    el.querySelector('.c').textContent = p.tier === 'backend' ? p.clients + ' clients' : fmtAge(p.age);
+  });
+  for (const [name, el] of cards) {
+    if (!seen.has(name)) {
+      cards.delete(name);
+      el.remove();
+      if (name.startsWith('backend')) log('pod ' + short(name) + ' disparu', 'bad');
+    }
+  }
+
+  if (m.hpa) {
+    const h = m.hpa;
+    document.getElementById('hpaTxt').textContent =
+      `${h.current} -> ${h.desired} pods | cpu ${h.cpuPercent ?? '?'}% / ${h.target}%`;
+    const pips = document.getElementById('pips');
+    if (pips.children.length !== h.max) {
+      pips.innerHTML = '';
+      for (let i = 0; i < h.max; i++) pips.append(Object.assign(document.createElement('div'), { className: 'pip' }));
+    }
+    [...pips.children].forEach((p, i) => {
+      p.className = 'pip' + (i < h.current ? ' on' : i < h.desired ? ' want' : '');
+    });
+    if (lastDesired !== null && h.desired !== lastDesired) {
+      log(`HPA : ${lastDesired} -> ${h.desired} pods voulus (cpu ${h.cpuPercent}%)`, h.desired > lastDesired ? 'warn' : 'good');
+    }
+    lastDesired = h.desired;
+  }
+}
+let lastDesired = null;
+
+function log(msg, kind) {
+  const l = document.getElementById('log');
+  const d = document.createElement('div');
+  d.className = kind || '';
+  d.textContent = new Date().toLocaleTimeString('fr-FR') + '  ' + msg;
+  l.prepend(d);
+  while (l.children.length > 60) l.lastChild.remove();
+}
+
+// boutons
+document.getElementById('btnChaos').onclick = async () => {
+  const r = await fetch('/api/chaos', { method: 'POST' });
+  if (!r.ok) log('chaos refuse : ' + (await r.json()).error, 'warn');
+};
+
+let stressing = false;
+document.getElementById('btnStress').onclick = () => {
+  if (stressing) return;
+  stressing = true;
+  const btn = document.getElementById('btnStress');
+  btn.classList.add('run');
+  const end = Date.now() + 60000;
+  log('stress : 6 boucles de requetes CPU pendant 60s', 'warn');
+  const tick = setInterval(() => {
+    btn.textContent = `Stress en cours (${Math.max(0, Math.round((end - Date.now()) / 1000))}s)`;
+  }, 500);
+  // 6 boucles paralleles, chaque requete fait bruler ~400ms de CPU sur un pod
+  let pending = 6;
+  for (let i = 0; i < 6; i++) {
+    (async () => {
+      while (Date.now() < end) {
+        await fetch('/api/burn?ms=400', { method: 'POST' }).catch(() => new Promise(r => setTimeout(r, 500)));
+      }
+      if (--pending === 0) {
+        clearInterval(tick); stressing = false;
+        btn.classList.remove('run'); btn.textContent = 'Stresser le cluster';
+        log('stress termine, le HPA va redescendre', 'good');
+      }
+    })();
+  }
+};
+
+paintAll();
+connect();
+</script>
 </body>
 </html>

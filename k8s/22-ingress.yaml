@@ -1,0 +1,23 @@
+# Necessite un ingress controller (minikube : minikube addons enable ingress)
+# Les WebSocket passent tels quels par nginx
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pixelwall
+  namespace: pixelwall
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: pixelwall.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 80

@@ -1,0 +1,47 @@
+# Autoscaling sur le CPU (necessite metrics-server).
+# Le "behavior" est regle pour que ce soit visible en demo : montee rapide,
+# descente en quelques dizaines de secondes.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+  namespace: pixelwall
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Pods
+          value: 4
+          periodSeconds: 15
+    scaleDown:
+      stabilizationWindowSeconds: 45
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 15
+---
+# Garantit qu'il reste toujours au moins un backend lors d'une maintenance de noeud
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend
+  namespace: pixelwall
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: backend

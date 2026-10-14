@@ -1,13 +1,12 @@
-# Deploiement en une commande : kubectl apply -k k8s/
+# Tout deployer d'un coup : kubectl apply -k k8s/
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - 00-namespace.yaml
-  - 10-mongo-secret.yaml
-  - 11-mongo-statefulset.yaml
-  - 20-backend-configmap.yaml
-  - 21-backend-deployment.yaml
-  - 22-backend-service.yaml
-  - 23-ingress.yaml
-  - 30-hpa.yaml
+  - 10-mongo.yaml
+  - 11-redis.yaml
+  - 20-rbac.yaml
+  - 21-backend.yaml
+  - 22-ingress.yaml
+  - 30-scaling.yaml
   - 31-networkpolicy.yaml

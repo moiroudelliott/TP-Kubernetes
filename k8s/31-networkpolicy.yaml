@@ -1,0 +1,18 @@
+# Seul le backend a le droit de parler a mongo (effectif si le CNI gere les NetworkPolicy)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mongo-only-from-backend
+  namespace: todo
+spec:
+  podSelector:
+    matchLabels:
+      app: mongo
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: backend
+      ports:
+        - port: 27017

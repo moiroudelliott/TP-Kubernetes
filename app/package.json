@@ -1,0 +1,11 @@
+{
+  "name": "todo-backend",
+  "version": "1.0.0",
+  "description": "Petite API de todo list pour le TP Kubernetes",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "express": "^4.19.2",
+    "mongodb": "^6.8.0"
+  }
+}

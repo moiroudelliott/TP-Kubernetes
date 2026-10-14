@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Todo Kubernetes</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 520px; margin: 40px auto; padding: 0 16px; }
+    form { display: flex; gap: 8px; }
+    input[type=text] { flex: 1; padding: 8px; }
+    li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+    li.done span { text-decoration: line-through; color: #888; }
+    li span { flex: 1; }
+    small { color: #666; }
+  </style>
+</head>
+<body>
+  <h1>Todo list</h1>
+  <form id="f">
+    <input type="text" id="title" placeholder="Nouvelle tache" required>
+    <button>Ajouter</button>
+  </form>
+  <ul id="list" style="list-style:none;padding:0"></ul>
+  <small>Servi par le pod : <b id="pod">?</b></small>
+  <script>
+    const list = document.getElementById('list');
+
+    async function load() {
+      const tasks = await (await fetch('/api/tasks')).json();
+      list.innerHTML = '';
+      for (const t of tasks) {
+        const li = document.createElement('li');
+        if (t.done) li.className = 'done';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = t.done;
+        cb.onchange = async () => {
+          await fetch('/api/tasks/' + t._id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ done: cb.checked }) });
+          load();
+        };
+        const sp = document.createElement('span');
+        sp.textContent = t.title; // textContent pour eviter le XSS
+        const del = document.createElement('button');
+        del.textContent = 'x';
+        del.onclick = async () => { await fetch('/api/tasks/' + t._id, { method: 'DELETE' }); load(); };
+        li.append(cb, sp, del);
+        list.append(li);
+      }
+      const info = await (await fetch('/api/info')).json();
+      document.getElementById('pod').textContent = info.pod;
+    }
+
+    document.getElementById('f').onsubmit = async (e) => {
+      e.preventDefault();
+      const input = document.getElementById('title');
+      await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: input.value }) });
+      input.value = '';
+      load();
+    };
+    load();
+  </script>
+</body>
+</html>

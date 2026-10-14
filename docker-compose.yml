@@ -1,8 +1,10 @@
 # Test local sans Kubernetes : docker compose up --build  (puis http://localhost:3000)
-# Le panneau cluster sera vide (pas d'API Kubernetes), le mur fonctionne.
+# Ici mongo tourne sans authentification, c'est juste pour tester vite.
 services:
   backend:
     build: ./app
+    # redis peut mettre une seconde a demarrer, le backend plante et redemarre
+    restart: on-failure
     ports:
       - "3000:3000"
     environment:

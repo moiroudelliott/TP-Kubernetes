@@ -126,7 +126,11 @@ async function start() {
   console.log('redis ok');
   await startMongo();
 }
-start();
+// si redis est injoignable au demarrage on quitte, kubernetes relancera le pod
+start().catch((e) => {
+  console.log('demarrage rate:', e.message);
+  process.exit(1);
+});
 
 // arret propre sur SIGTERM : les clients se reconnectent tout seuls sur un autre pod
 process.on('SIGTERM', () => {

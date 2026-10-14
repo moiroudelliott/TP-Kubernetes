@@ -1,9 +1,8 @@
 # Pixelwall : un mur de pixels collaboratif sur Kubernetes
 
-## Binôme
+## Auteur
 
-- Elliott MOIROUD
-- (nom du deuxième membre du binôme à compléter)
+- Elliott MOIROUD (TP fait seul)
 
 ## L'application
 
